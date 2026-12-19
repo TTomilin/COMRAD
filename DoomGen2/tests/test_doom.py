@@ -2,11 +2,39 @@
 Tests for the Doom translator module.
 """
 
+import subprocess
+from pathlib import Path
+
 import pytest
 
 from doomgen.doom.wad import DoomMapData
 from doomgen.doom.things import ThingType, get_thing_radius, EASY_ENEMIES
 from doomgen.doom.tags import TagRegistry
+
+
+def _fake_acc(payload: bytes):
+    """subprocess.run stand-in that behaves like ACC: writes bytecode to the last argument.
+
+    Like a real child process, a relative output path is resolved against `cwd`.
+    """
+    def run(cmd, **kwargs):
+        Path(kwargs.get("cwd") or ".", cmd[-1]).write_bytes(payload)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    return run
+
+
+def _runnable_acc() -> str:
+    """Return a host-runnable ACC or skip the test."""
+    from doomgen.utils.paths import resolve_compiler
+
+    acc = resolve_compiler("acc")
+    if acc is None:
+        pytest.skip("no runnable acc compiler on this platform")
+    try:
+        subprocess.run([acc], capture_output=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        pytest.skip("acc binary does not run on this platform")
+    return acc
 
 
 class TestDoomMapData:
@@ -160,7 +188,7 @@ class TestACSCompilation:
     def test_acs_compile_with_bundled_compiler(self, tmp_path):
         """Test that ACS compilation uses bundled compiler by default."""
         from doomgen.logic.acs_builder import ACSBuilder, ScriptType
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
 
         builder = ACSBuilder()
         builder.add_script(
@@ -168,22 +196,16 @@ class TestACSCompilation:
             'Print(s:"Hello World");'
         )
 
-        # Mock subprocess.run to verify the correct path is used
-        with patch('doomgen.logic.acs_builder.subprocess.run') as mock_run:
-            mock_run.return_value = MagicMock(returncode=0)
-
-            # Create a fake output file so the compile method thinks it succeeded
+        with patch('doomgen.logic.acs_builder.resolve_compiler', return_value="/bundled/acc"), \
+             patch('doomgen.logic.acs_builder.validate_executable', return_value=True), \
+             patch('doomgen.logic.acs_builder.subprocess.run', side_effect=_fake_acc(b"fresh")) as mock_run:
             output_file = tmp_path / "script.o"
-            output_file.write_bytes(b"fake bytecode")
-
-            # Call compile with no acc_path parameter
             result = builder.compile(output_path=str(output_file), acc_path=None)
 
-            # Verify subprocess.run was called
-            assert mock_run.called
-            # The first argument should be a list where the first element is a path containing "acc"
             call_args = mock_run.call_args[0][0]
-            assert "acc" in call_args[0]
+            assert call_args[0].endswith("acc")
+            assert result == b"fresh"
+            assert output_file.read_bytes() == b"fresh"
 
     def test_acs_compile_missing_executable(self, tmp_path):
         """Test that FileNotFoundError is raised when ACC compiler is missing."""
@@ -205,7 +227,7 @@ class TestACSCompilation:
     def test_acs_compile_respects_explicit_path(self, tmp_path):
         """Test that explicit acc_path parameter is respected."""
         from doomgen.logic.acs_builder import ACSBuilder, ScriptType
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
 
         builder = ACSBuilder()
         builder.add_script(
@@ -215,23 +237,44 @@ class TestACSCompilation:
 
         custom_path = "/custom/path/to/acc"
 
-        with patch('doomgen.logic.acs_builder.subprocess.run') as mock_run, \
+        with patch('doomgen.logic.acs_builder.subprocess.run', side_effect=_fake_acc(b"bytes")) as mock_run, \
              patch('doomgen.logic.acs_builder.validate_executable') as mock_validate:
-            mock_run.return_value = MagicMock(returncode=0)
             mock_validate.return_value = True  # Pretend the custom path exists
 
-            output_file = tmp_path / "script.o"
-            output_file.write_bytes(b"fake bytecode")
-
-            # Call compile with explicit path
-            result = builder.compile(
-                output_path=str(output_file),
-                acc_path=custom_path
-            )
+            builder.compile(output_path=str(tmp_path / "script.o"), acc_path=custom_path)
 
             # Verify the custom path was used
             call_args = mock_run.call_args[0][0]
-            assert call_args[0] == custom_path
+            assert call_args[0] == str(Path(custom_path).resolve())
+
+    def test_acs_compile_never_returns_stale_output(self, tmp_path, monkeypatch):
+        """A pre-existing (relative) output file is overwritten with fresh bytecode."""
+        from doomgen.logic.acs_builder import ACSBuilder, ScriptType
+        from unittest.mock import patch
+
+        monkeypatch.chdir(tmp_path)
+        Path("out.o").write_bytes(b"old")
+        builder = ACSBuilder()
+        builder.add_script(ScriptType.OPEN, "Delay(1);")
+        with patch('doomgen.logic.acs_builder.subprocess.run', side_effect=_fake_acc(b"new")), \
+             patch('doomgen.logic.acs_builder.validate_executable', return_value=True):
+            assert builder.compile(output_path="out.o", acc_path="/x/acc") == b"new"
+        assert Path("out.o").read_bytes() == b"new"
+
+    def test_acs_compile_raises_when_no_output(self, tmp_path):
+        """A compiler that exits 0 without writing bytecode is an error, not a silent None."""
+        from doomgen.logic.acs_builder import ACSBuilder, ScriptType
+        from unittest.mock import patch, MagicMock
+
+        stale = tmp_path / "out.o"
+        stale.write_bytes(b"old")
+        builder = ACSBuilder()
+        builder.add_script(ScriptType.OPEN, "Delay(1);")
+        with patch('doomgen.logic.acs_builder.subprocess.run', return_value=MagicMock(returncode=0)), \
+             patch('doomgen.logic.acs_builder.validate_executable', return_value=True):
+            with pytest.raises(RuntimeError, match="did not produce bytecode"):
+                builder.compile(output_path=stale, acc_path="/x/acc")
+        assert stale.read_bytes() == b"old"
 
     def test_acs_compile_without_runnable_acc_raises(self):
         """No silent fallback to a bundled binary that cannot run on this host."""
@@ -324,3 +367,13 @@ class TestProceduralMapBuilderZDBSP:
             # Verify the custom path was used
             call_kwargs = mock_zdbsp.call_args[1]
             assert call_kwargs["zdbsp_path"] == custom_zdbsp_path
+
+    def test_acs_compile_surfaces_compiler_error(self):
+        """A syntax error in ACS raises RuntimeError containing ACC's error text."""
+        from doomgen.logic.acs_builder import ACSBuilder, ScriptType
+
+        _runnable_acc()
+        builder = ACSBuilder()
+        builder.add_script(ScriptType.OPEN, "undeclared_ident syntax;")
+        with pytest.raises(RuntimeError, match="undeclared_ident"):
+            builder.compile()
