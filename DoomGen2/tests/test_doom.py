@@ -240,7 +240,7 @@ class TestProceduralMapBuilderZDBSP:
     def test_build_uses_bundled_zdbsp(self, tmp_path):
         """Test that build() uses bundled ZDBSP by default."""
         from doomgen.builder import ProceduralMapBuilder
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
 
         # Create a minimal procedural map
         builder = ProceduralMapBuilder(
@@ -266,7 +266,7 @@ class TestProceduralMapBuilderZDBSP:
     def test_build_warns_when_zdbsp_missing(self, tmp_path, capsys):
         """Test that build() issues a warning when ZDBSP is not found."""
         from doomgen.builder import ProceduralMapBuilder
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
 
         builder = ProceduralMapBuilder(
             bounds=(-512, -512, 512, 512),
@@ -290,7 +290,7 @@ class TestProceduralMapBuilderZDBSP:
     def test_build_respects_explicit_zdbsp_path(self, tmp_path):
         """Test that explicit zdbsp_path parameter is respected."""
         from doomgen.builder import ProceduralMapBuilder
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
 
         builder = ProceduralMapBuilder(
             bounds=(-512, -512, 512, 512),
