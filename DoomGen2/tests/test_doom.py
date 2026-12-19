@@ -288,6 +288,46 @@ class TestACSCompilation:
                 builder.compile()
 
 
+class TestACSHelpers:
+    """The generated helper scripts use every argument they advertise."""
+
+    def test_door_logic_uses_open_and_close_time(self):
+        from doomgen.logic.acs_builder import ACSBuilder
+
+        code = ACSBuilder()
+        code.define_door_logic(tag=7, open_time=10, close_time=99, speed=32)
+        src = code.to_code()
+        assert "Delay(10);\n    Door_Open(7, 32);\n    TagWait(7);\n    Delay(99);\n    Door_Close(7, 32);" in src
+
+    def test_teleport_logic_binds_source_lines(self):
+        from doomgen.logic.acs_builder import ACSBuilder
+
+        code = ACSBuilder()
+        code.define_teleport_logic(source_tag=5, dest_tag=42)
+        src = code.to_code()
+        assert "OPEN" in src and "ENTER" not in src
+        assert "SetLineSpecial(5, 70, 42, 0, 0);" in src
+
+    def test_spawn_enemies_requires_class_name(self):
+        from doomgen.logic.acs_builder import ACSBuilder
+
+        code = ACSBuilder()
+        with pytest.raises(ValueError, match="class name"):
+            code.define_spawn_enemies(3001, spawn_tag=10)
+        code.define_spawn_enemies("DoomImp", spawn_tag=10, count=2)
+        assert 'SpawnSpot("DoomImp", 10);' in code.to_code()
+
+    def test_helpers_compile_with_real_acc(self):
+        from doomgen.logic.acs_builder import ACSBuilder
+
+        acc = _runnable_acc()
+        code = ACSBuilder().add_include("zcommon.acs")
+        code.define_door_logic(tag=7)
+        code.define_teleport_logic(source_tag=5, dest_tag=42)
+        code.define_spawn_enemies("DoomImp", spawn_tag=10)
+        assert code.compile(acc_path=acc)[:3] == b"ACS"
+
+
 class TestProceduralMapBuilderZDBSP:
     """Tests for ZDBSP integration in ProceduralMapBuilder.build()."""
 
