@@ -20,6 +20,9 @@ except ImportError:
     WAD = None
 
 
+LINE_SET_IDENTIFICATION = 121
+
+
 class WADWriter:
     """High-level wrapper for WAD file creation."""
 
@@ -110,18 +113,33 @@ class WADWriter:
 
             editor.sidedefs.append(Sidedef(**side_kwargs))
 
+        for i, ld in enumerate(map_data.linedefs):
+            if not 0 <= ld.get('tag', 0) <= 0xFFFF:
+                raise ValueError(f"linedef {i}: tag {ld['tag']} is outside the 16-bit range 0-65535")
+
         if use_hexen_format:
-            for ld in map_data.linedefs:
+            for i, ld in enumerate(map_data.linedefs):
+                action = ld.get('special', 0)
+                args = [ld.get(f'arg{k}', 0) for k in range(5)]
+                tag = ld.get('tag', 0)
+                if tag:
+                    if action or any(args):
+                        raise ValueError(
+                            f"linedef {i}: Hexen-format (ACS) maps have no linedef tag field; "
+                            f"pass tag {tag} through the special's args instead"
+                        )
+                    action = LINE_SET_IDENTIFICATION
+                    args = [tag & 0xFF, 0, 0, 0, (tag >> 8) & 0xFF]
                 editor.linedefs.append(ZLinedef(
                     vx_a=ld['start_vertex'],
                     vx_b=ld['end_vertex'],
                     flags=ld.get('flags', 1),
-                    action=ld.get('special', 0),
-                    arg0=ld.get('arg0', 0),
-                    arg1=ld.get('arg1', 0),
-                    arg2=ld.get('arg2', 0),
-                    arg3=ld.get('arg3', 0),
-                    arg4=ld.get('arg4', 0),
+                    action=action,
+                    arg0=args[0],
+                    arg1=args[1],
+                    arg2=args[2],
+                    arg3=args[3],
+                    arg4=args[4],
                     front=ld.get('front_sidedef', -1),
                     back=ld.get('back_sidedef', -1)
                 ))
