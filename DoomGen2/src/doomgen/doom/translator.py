@@ -109,32 +109,22 @@ class MapTranslator:
             elif rtype == "portal":
                 s_front = self.map_data.sectors[sec_front]
                 s_back = self.map_data.sectors[sec_back]
-
-                f_front = s_front['floor_height']
-                c_front = s_front['ceiling_height']
-                f_back = s_back['floor_height']
-                c_back = s_back['ceiling_height']
+                if config_front is None or config_back is None:
+                    raise ValueError(f"Portal between '{front_area}' and '{back_area}' needs an area on both sides")
 
                 # Always populate portal upper/lower textures so later dynamic height
                 # changes still have wall surfaces to reveal.
-                if config_back:
-                    lower_front = config_back.wall_texture
-                    if config_back.lower_texture:
-                        lower_front = config_back.lower_texture
-                else:
-                    lower_front = "-"
+                lower_front = config_back.wall_texture
+                if config_back.lower_texture:
+                    lower_front = config_back.lower_texture
 
-                lower_back = "-"
                 upper_front = config_front.wall_texture
                 if config_front.upper_texture:
                     upper_front = config_front.upper_texture
 
-                if config_back:
-                    upper_back = config_back.wall_texture
-                    if config_back.upper_texture:
-                        upper_back = config_back.upper_texture
-                else:
-                    upper_back = "-"
+                upper_back = config_back.wall_texture
+                if config_back.upper_texture:
+                    upper_back = config_back.upper_texture
 
                 lower_back = config_front.wall_texture
                 if config_front.lower_texture:
@@ -159,6 +149,7 @@ class MapTranslator:
             flags = 0
             special = 0
             tag = 0
+            door_config = None
 
             connection = ridge.get("connection")
 
@@ -216,7 +207,6 @@ class MapTranslator:
                          else:
                              special = 1
 
-                    door_config = None
                     if is_front_door:
                         door_config = config_front
                     elif is_back_door:
@@ -246,19 +236,12 @@ class MapTranslator:
                 if "flags" in connection.properties:
                     flags |= connection.properties["flags"]
 
-            if special > 0 and not args:
-                door_config = None
-                if connection and connection.type == ConnectionType.DOOR:
-                    if is_front_door:
-                        door_config = config_front
-                    elif is_back_door:
-                        door_config = config_back
+            if special > 0 and not args and door_config:
+                if door_config.linedef_args:
+                    args = door_config.linedef_args
+                if door_config.linedef_flags is not None:
+                    flags |= door_config.linedef_flags
 
-                if door_config:
-                    if door_config.linedef_args:
-                        args = door_config.linedef_args
-                    if door_config.linedef_flags is not None:
-                        flags |= door_config.linedef_flags
 
             self.map_data.add_linedef(
                 start_vertex=v1_idx,
