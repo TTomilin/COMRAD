@@ -1,11 +1,11 @@
 """Translate classified layout edges into Doom map data."""
 
 from __future__ import annotations
-from typing import Dict, Iterable, List, Tuple, Optional
+from typing import Dict, Iterable, List, Tuple
 from shapely.geometry import LineString
 
 from doomgen.doom.wad import DoomMapData
-from doomgen.abstraction.layout import LayoutGraph, Area, ConnectionType
+from doomgen.abstraction.layout import LayoutGraph, ConnectionType
 from doomgen.doom.specials import LinedefFlags
 
 class MapTranslator:
