@@ -7,9 +7,11 @@ import tempfile
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
+import shutil
 from typing import Any
 
 from doomgen.utils.paths import (
+    get_project_root,
     resolve_compiler,
     validate_executable,
 )
@@ -300,8 +302,13 @@ while (true)
         self,
         output_path: str | Path | None = None,
         acc_path: str | None = None
-    ) -> bytes | None:
-        """Compile the scripts with ACC and return the bytecode."""
+    ) -> bytes:
+        """Compile the scripts with ACC and return the bytecode.
+
+        ACC always writes into a fresh temporary directory, so stale files at
+        ``output_path`` can never be returned. If ``output_path`` is given, the
+        bytecode is also copied there.
+        """
         if acc_path is None:
             acc_path = resolve_compiler("acc")
             if acc_path is None:
@@ -316,21 +323,27 @@ while (true)
         with tempfile.TemporaryDirectory() as tmpdir:
             source_file = Path(tmpdir) / "script.acs"
             source_file.write_text(source_code)
-
-            if output_path:
-                obj_file = Path(output_path)
-            else:
-                obj_file = Path(tmpdir) / "script.o"
+            obj_file = Path(tmpdir) / "script.o"
 
             if not validate_executable(acc_path):
                 raise FileNotFoundError(
                     f"ACC compiler not found at '{acc_path}'. "
-                    "Ensure ACC is installed or available via bundled ./acc directory."
+                    "Ensure ACC is installed on PATH, pass acc_path/--acc, or use a bundled macOS/Windows binary."
                 )
+
+            acc_exec = str(Path(shutil.which(acc_path) or acc_path).resolve())
+            include_dir = Path(acc_exec).resolve().parent
+            if not (include_dir / "zcommon.acs").is_file():
+                include_dir = get_project_root() / "acc"
+            cmd = [acc_exec]
+            if include_dir.is_dir():
+                cmd.extend(["-i", str(include_dir)])
+            cmd.extend([str(source_file), str(obj_file)])
 
             try:
                 subprocess.run(
-                    [acc_path, str(source_file), str(obj_file)],
+                    cmd,
+                    cwd=tmpdir,
                     capture_output=True,
                     text=True,
                     check=True
@@ -338,13 +351,32 @@ while (true)
             except FileNotFoundError:
                 raise FileNotFoundError(
                     f"ACC compiler not found at '{acc_path}'. "
-                    "Please install ACC and add it to your PATH."
+                    "Please install ACC (https://github.com/ZDoom/acc/releases) and add it to your PATH."
                 )
+            except OSError as exc:
+                raise RuntimeError(
+                    f"ACC compiler at '{acc_exec}' cannot run on this platform ({exc}). "
+                    "On Linux, install acc from https://github.com/ZDoom/acc/releases (or build from source) "
+                    "and put it on PATH or pass acc_path/--acc."
+                ) from exc
+            except subprocess.CalledProcessError as exc:
+                err_file = Path(tmpdir) / "acs.err"
+                details = err_file.read_text(errors="replace").strip() if err_file.is_file() else ""
+                if not details:
+                    details = "\n".join(part.strip() for part in (exc.stderr, exc.stdout) if part and part.strip())
+                raise RuntimeError(f"ACC compilation failed:\n{details}") from exc
 
-            if obj_file.exists():
-                return obj_file.read_bytes()
+            if not obj_file.is_file() or obj_file.stat().st_size == 0:
+                raise RuntimeError(
+                    f"ACC at '{acc_exec}' exited successfully but did not produce bytecode."
+                )
+            bytecode = obj_file.read_bytes()
 
-            return None
+        if output_path:
+            out = Path(output_path)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(bytecode)
+        return bytecode
 
     def save_source(self, filepath: str | Path) -> None:
         """Write the rendered ACS source to disk."""
