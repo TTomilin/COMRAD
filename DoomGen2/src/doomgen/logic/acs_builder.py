@@ -201,10 +201,18 @@ class ACSBuilder:
         close_time: int = 105,  # Tics until auto-close
         speed: int = 16
     ) -> int:
-        """Create a door open/close script."""
+        """Create an OPEN script that opens door sectors `tag` and closes them again.
+
+        The doors start opening `open_time` tics after the map starts. Once they
+        are fully open, they stay open for `close_time` tics and then close.
+        `TagWait` matters: the engine ignores `Door_Close` on a ceiling that is
+        still moving, so closing early would leave the door open forever.
+        """
         body = f"""
-Door_Open({tag}, {speed});
 Delay({open_time});
+Door_Open({tag}, {speed});
+TagWait({tag});
+Delay({close_time});
 Door_Close({tag}, {speed});
 """
         return self.add_script(ScriptType.OPEN, body.strip())
@@ -214,20 +222,35 @@ Door_Close({tag}, {speed});
         source_tag: int,
         dest_tag: int
     ) -> int:
-        """Create a teleporter script."""
+        """Create an OPEN script that turns lines `source_tag` into teleporters.
+
+        `source_tag` is a line id: in ACS (Hexen-format) maps, give the lines
+        `tag=source_tag` and no special, and the WAD writer stores it with
+        `Line_SetIdentification`. The lines' activation flags decide how the
+        teleport fires (e.g. player cross + repeatable). `dest_tag` is the TID
+        of the teleport destination thing.
+        """
         body = f"""
-Teleport({dest_tag}, 0, 0);
+SetLineSpecial({source_tag}, 70, {dest_tag}, 0, 0);  // 70 = Teleport(tid, tag, nosourcefog)
 """
-        return self.add_script(ScriptType.ENTER, body.strip())
+        return self.add_script(ScriptType.OPEN, body.strip())
 
     def define_spawn_enemies(
         self,
-        thing_type: int,
+        thing_type: str,
         spawn_tag: int,
         count: int = 1,
         delay: int = 35
     ) -> int:
-        """Create a repeated enemy spawn script."""
+        """Create an OPEN script that spawns `count` actors at map spots with TID `spawn_tag`.
+
+        `thing_type` must be an actor class name such as ``"DoomImp"``:
+        ACS `SpawnSpot` looks actors up by class name, not by editor number.
+        """
+        if not isinstance(thing_type, str) or not thing_type or thing_type.isdigit():
+            raise ValueError(
+                f"thing_type must be an actor class name (e.g. 'DoomImp'), got {thing_type!r}"
+            )
         body = f"""
 for (int i = 0; i < {count}; i++)
 {{
