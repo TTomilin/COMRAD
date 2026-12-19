@@ -7,6 +7,7 @@ by `doomgen.placement` to decide where spawns, pickups and obstacles go.
 
 from __future__ import annotations
 
+import copy
 import math
 from typing import Any
 
@@ -17,7 +18,7 @@ from shapely.ops import unary_union
 from doomgen.abstraction.layout import Area, AreaConfig, ConnectionType, LayoutGraph, Transform
 from doomgen.doom.things import ThingType
 from doomgen.doom.translator import MapTranslator
-from doomgen.doom.wad import WADWriter, run_zdbsp
+from doomgen.doom.wad import DoomMapData, WADWriter, run_zdbsp
 from doomgen.geometry.arrangement import PolygonLayout
 from doomgen.geometry.routing import CorridorRoute, route_corridor, slice_route
 from doomgen.geometry.shapes import Shape, polygonal
@@ -506,16 +507,25 @@ class ProceduralMapBuilder:
 
     # ----------------------------------------------------------------- build
 
-    def build(self, output_path: str, zdbsp_path: str | None = None):
-        """Generate the WAD file."""
+    def _translate(self, map_data: DoomMapData) -> MapTranslator:
+        translator = MapTranslator(map_data, use_hexen_format=self.map_data.behavior is not None)
+        translator.translate(self.layout.edges_for_translation(self.graph), self.graph)
+        return translator
+
+    def build(self, output_path: str, zdbsp_path: str | None = None) -> DoomMapData:
+        """Generate the WAD file and return the map data that was written.
+
+        `self.map_data` holds the caller's input (`behavior`, `scripts`, any
+        hand-added geometry or things) and is never modified: every build
+        translates the layout into a fresh copy of it.
+        """
         regions = self.layout.regions()
         for area_id, area in self.graph.areas.items():
             if area_id not in regions:
                 print(f"Warning: Area {area.name} has no space left and emits no sector.")
 
-        use_hexen = self.map_data.behavior is not None
-        translator = MapTranslator(self.map_data, use_hexen_format=use_hexen)
-        translator.translate(self.layout.edges_for_translation(self.graph), self.graph)
+        built = copy.deepcopy(self.map_data)
+        self._translate(built)
 
         for thing in self.things_to_add:
             t_type = 2001
@@ -538,7 +548,7 @@ class ProceduralMapBuilder:
 
             extra_args = {k: v for k, v in thing.items() if k not in ["type", "x", "y", "angle", "flags"]}
 
-            self.map_data.add_thing(
+            built.add_thing(
                 x=x,
                 y=y,
                 thing_type=t_type,
@@ -547,9 +557,12 @@ class ProceduralMapBuilder:
                 **extra_args
             )
 
-        self.wad_writer.save(output_path)
+        self.wad_writer.save(output_path, maps={**self.wad_writer.maps, built.name: built})
         print(f"WAD written to {output_path}")
+        self._run_node_builder(output_path, zdbsp_path)
+        return built
 
+    def _run_node_builder(self, output_path: str, zdbsp_path: str | None) -> None:
         if zdbsp_path is None:
             zdbsp_path = resolve_compiler("zdbsp")
 

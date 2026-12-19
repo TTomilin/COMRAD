@@ -58,12 +58,14 @@ class WADWriter:
         from omg.lump import Lump
         self.wad.data[name] = Lump(data)
 
-    def save(self, filepath: str | Path) -> None:
-        """Write the WAD to disk."""
+    def save(self, filepath: str | Path, maps: dict[str, 'DoomMapData'] | None = None) -> None:
+        """Write the WAD to disk, with exactly `maps` (default: the registered maps)."""
         filepath = Path(filepath)
         filepath.parent.mkdir(parents=True, exist_ok=True)
 
-        for name, map_data in self.maps.items():
+        for name in list(self.wad.maps.keys()):
+            del self.wad.maps[name]
+        for name, map_data in (self.maps if maps is None else maps).items():
             self._build_map(name, map_data)
 
         self.wad.to_file(str(filepath))
