@@ -434,6 +434,17 @@ class TestProceduralMapBuilderZDBSP:
             call_kwargs = mock_zdbsp.call_args[1]
             assert call_kwargs["zdbsp_path"] == custom_zdbsp_path
 
+    def test_build_rejects_unknown_thing_type(self, tmp_path):
+        """Unknown string thing names raise ValueError instead of silently spawning another thing."""
+        from doomgen.builder import ProceduralMapBuilder
+
+        builder = ProceduralMapBuilder(bounds=(-512, -512, 512, 512), seed=42)
+        builder.add_area("room1", (0, 0, 256, 256))
+        builder.add_thing("NOT_A_REAL_THING", 0, 0)
+
+        with pytest.raises(ValueError, match="Unknown thing type"):
+            builder.build(str(tmp_path / "bad.wad"), zdbsp_path=None)
+
     def test_run_zdbsp_returns_false_on_exec_format_error(self, tmp_path):
         """A foreign-platform zdbsp binary degrades cleanly instead of crashing the build."""
         from unittest.mock import patch
