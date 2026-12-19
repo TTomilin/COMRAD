@@ -14,6 +14,7 @@ class MapTranslator:
         self.map_data = map_data
         self.use_hexen_format = use_hexen_format
         self.area_to_sector_idx: Dict[str, int] = {}
+        self.blocking_edges: List[Tuple[LineString, str, str]] = []
 
     def translate(self, edges: Iterable[dict], graph: LayoutGraph):
         """Populate `map_data` from edge dicts and the area graph.
@@ -21,6 +22,8 @@ class MapTranslator:
         Each edge has `line` (front side on the right), `front_area`,
         `back_area` ("VOID" for outer walls), `type` (void_wall/solid/portal)
         and `connection`. Areas that no edge references get no sector.
+        Every edge written as an impassable line is recorded in
+        `blocking_edges` as `(line, front_area, back_area)`.
         """
         ridges = list(edges)
         referenced = set()
@@ -54,6 +57,7 @@ class MapTranslator:
 
             if x1 == x2 and y1 == y2:
                 continue
+            segment = LineString([(x1, y1), (x2, y2)])
 
             sec_front = self.area_to_sector_idx.get(front_area)
             sec_back = self.area_to_sector_idx.get(back_area)
@@ -104,6 +108,7 @@ class MapTranslator:
                         flags=LinedefFlags.BLOCKING
                     )
 
+                self.blocking_edges.append((segment, front_area, back_area))
                 continue
 
             elif rtype == "portal":
@@ -242,6 +247,8 @@ class MapTranslator:
                 if door_config.linedef_flags is not None:
                     flags |= door_config.linedef_flags
 
+            if flags & LinedefFlags.BLOCKING:
+                self.blocking_edges.append((segment, front_area, back_area))
 
             self.map_data.add_linedef(
                 start_vertex=v1_idx,

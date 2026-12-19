@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 from shapely.geometry import LineString, MultiLineString, MultiPolygon, Polygon
-from shapely.ops import unary_union
+from shapely.ops import linemerge, unary_union
 
 from doomgen.abstraction.layout import Area, AreaConfig, ConnectionType, LayoutGraph, Transform
 from doomgen.doom.things import ThingType
@@ -478,25 +478,48 @@ class ProceduralMapBuilder:
                 self.graph.connect(host_id, spec.area_id, connection_type)
         return specs
 
+    @staticmethod
+    def _name_list(names) -> list:
+        return [names] if isinstance(names, str) else list(names)
+
     def _navigable_region(self, names) -> Polygon | MultiPolygon:
-        if isinstance(names, str):
-            names = [names]
+        names = self._name_list(names)
         regions = [self.get_area_region(n) for n in names]
         return polygonal(unary_union([r for r in regions if not r.is_empty]))
+
+    def _blocking_walls(self, names):
+        """Impassable lines that `MapTranslator` writes inside and on the border of the selected areas.
+
+        Returns `(inner, all_walls)`; either is None when empty. Inner walls
+        separate two selected areas; the rest bound the navigable region.
+        """
+        ids = {self._resolve_id(n) for n in self._name_list(names)}
+        translator = self._translate(DoomMapData(self.map_data.name))
+        touching = [(line, a in ids and b in ids) for line, a, b in translator.blocking_edges
+                    if a in ids or b in ids]
+        inner = [line for line, both in touching if both]
+        return (linemerge(inner) if inner else None,
+                linemerge([line for line, _ in touching]) if touching else None)
 
     def nav_graph(self, names, clearance: float = PLAYER_RADIUS, spacing: float = 64,
                   obstacles=()) -> NavGraph:
         """Delaunay + MST navigation graph over relaxed spots in the union of `names`.
 
         `obstacles` (polygons or `ObstacleSpec`) are treated as solid, e.g. every
-        raisable cover block when checking the worst case.
+        raisable cover block when checking the worst case. Every impassable line
+        the WAD will contain around or between the selected areas is solid.
         """
+        key = names if isinstance(names, str) else None
+        names = self._name_list(names)
+        key = key if key is not None else "|".join(map(str, names))
         region = self._navigable_region(names)
+        inner, walls = self._blocking_walls(names)
+        if inner is not None:
+            obstacles = [*obstacles, inner.buffer(0.5, cap_style="flat")]
         free = free_space(region, clearance, obstacles)
-        key = names if isinstance(names, str) else "|".join(map(str, names))
         spots = relaxed_spots(region, spacing=spacing, clearance=clearance, obstacles=obstacles,
                               rng=stable_rng(self.seed, "nav", key, spacing, clearance))
-        return build_nav_graph(free, spots)
+        return build_nav_graph(free, spots, barriers=walls)
 
     def pick_spawn_pairs(self, names, n: int, min_path_distance: float,
                          clearance: float = PLAYER_RADIUS, spacing: float = 64,
