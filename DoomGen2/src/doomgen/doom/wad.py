@@ -70,6 +70,12 @@ class WADWriter:
 
     def _build_map(self, name: str, map_data: 'DoomMapData') -> None:
         """Convert `DoomMapData` into omgifol structures."""
+        if map_data.scripts and not map_data.behavior:
+            raise ValueError(
+                "map_data.scripts is set without compiled map_data.behavior; call acs.compile() first"
+            )
+        if map_data.behavior is not None and len(map_data.behavior) == 0:
+            raise ValueError("map_data.behavior is empty; pass compiled ACS bytecode or None")
         editor = OMGMapEditor()
         use_hexen_format = map_data.behavior is not None
 
