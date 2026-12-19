@@ -2,7 +2,10 @@
 Tests for the Doom translator module.
 """
 
+import struct
 import subprocess
+import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -10,6 +13,16 @@ import pytest
 from doomgen.doom.wad import DoomMapData
 from doomgen.doom.things import ThingType, get_thing_radius, EASY_ENEMIES
 from doomgen.doom.tags import TagRegistry
+
+
+def _wad_bytes(lumps) -> bytes:
+    """PWAD bytes for ``[(name, data), ...]``."""
+    body, directory, offset = b"", b"", 12
+    for name, data in lumps:
+        directory += struct.pack("<ii8s", offset, len(data), name.encode())
+        body += data
+        offset += len(data)
+    return b"PWAD" + struct.pack("<ii", len(lumps), offset) + body + directory
 
 
 def _fake_acc(payload: bytes):
@@ -381,7 +394,20 @@ class TestProceduralMapBuilderZDBSP:
 
             # Check that a warning was printed
             captured = capsys.readouterr()
-            assert "ZDBSP not found" in captured.out or "Warning" in captured.out
+            assert "ZDBSP not found" in captured.out
+
+    def test_build_reports_zdbsp_failure_as_failure(self, tmp_path, capsys):
+        """A ZDBSP that runs but fails is not reported as 'not found'."""
+        from doomgen.builder import ProceduralMapBuilder
+        from unittest.mock import patch
+
+        builder = ProceduralMapBuilder(bounds=(-512, -512, 512, 512), seed=42)
+        builder.add_area("room1", (0, 0, 256, 256))
+        with patch('doomgen.builder.run_zdbsp', return_value=False), \
+             patch('doomgen.builder.validate_executable', return_value=True):
+            builder.build(str(tmp_path / "t.wad"), zdbsp_path="/x/zdbsp")
+        out = capsys.readouterr().out
+        assert "failed" in out and "not found" not in out
 
     def test_build_respects_explicit_zdbsp_path(self, tmp_path):
         """Test that explicit zdbsp_path parameter is respected."""
@@ -408,6 +434,17 @@ class TestProceduralMapBuilderZDBSP:
             call_kwargs = mock_zdbsp.call_args[1]
             assert call_kwargs["zdbsp_path"] == custom_zdbsp_path
 
+    def test_run_zdbsp_returns_false_on_exec_format_error(self, tmp_path):
+        """A foreign-platform zdbsp binary degrades cleanly instead of crashing the build."""
+        from unittest.mock import patch
+        from doomgen.doom.wad import run_zdbsp
+
+        wad = tmp_path / "map.wad"
+        wad.write_bytes(b"PWAD")
+        with patch("doomgen.doom.wad.shutil.which", return_value="/fake/zdbsp"), \
+             patch("doomgen.doom.wad.subprocess.run", side_effect=OSError(8, "Exec format error")):
+            assert run_zdbsp(wad, zdbsp_path="/fake/zdbsp") is False
+
     def test_acs_compile_surfaces_compiler_error(self):
         """A syntax error in ACS raises RuntimeError containing ACC's error text."""
         from doomgen.logic.acs_builder import ACSBuilder, ScriptType
@@ -417,3 +454,137 @@ class TestProceduralMapBuilderZDBSP:
         builder.add_script(ScriptType.OPEN, "undeclared_ident syntax;")
         with pytest.raises(RuntimeError, match="undeclared_ident"):
             builder.compile()
+
+    def test_run_zdbsp_nonzero_exit_returns_false_and_keeps_files(self, tmp_path):
+        """A failing ZDBSP returns False, keeps the input WAD and never deletes unrelated files."""
+        from unittest.mock import patch
+        from doomgen.doom.wad import run_zdbsp
+
+        wad = tmp_path / "map.wad"
+        wad.write_bytes(b"PWAD-original")
+        sibling = wad.with_suffix(".zdbsp_tmp.wad")  # the old predictable temp name
+        sibling.write_bytes(b"user data")
+        err = subprocess.CalledProcessError(1, ["zdbsp"], output="", stderr="bad map")
+        with patch("doomgen.doom.wad.shutil.which", return_value="/fake/zdbsp"), \
+             patch("doomgen.doom.wad.subprocess.run", side_effect=err):
+            with pytest.warns(UserWarning, match="bad map"):
+                assert run_zdbsp(wad, zdbsp_path="/fake/zdbsp") is False
+        assert wad.read_bytes() == b"PWAD-original"
+        assert sibling.read_bytes() == b"user data"
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["map.wad", "map.zdbsp_tmp.wad"]
+
+    def test_run_zdbsp_timeout_returns_false(self, tmp_path):
+        from unittest.mock import patch
+        from doomgen.doom.wad import run_zdbsp
+
+        wad = tmp_path / "map.wad"
+        wad.write_bytes(b"PWAD")
+        with patch("doomgen.doom.wad.shutil.which", return_value="/fake/zdbsp"), \
+             patch("doomgen.doom.wad.subprocess.run", side_effect=subprocess.TimeoutExpired("zdbsp", 1)):
+            with pytest.warns(UserWarning, match="timed out"):
+                assert run_zdbsp(wad, zdbsp_path="/fake/zdbsp", timeout=1) is False
+        assert wad.read_bytes() == b"PWAD"
+
+    @staticmethod
+    def _fake_zdbsp(payload: bytes):
+        def run(cmd, **kwargs):
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(payload)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return run
+
+    def test_run_zdbsp_success_replaces_wad(self, tmp_path):
+        from unittest.mock import patch
+        from doomgen.doom.wad import run_zdbsp
+
+        wad = tmp_path / "map.wad"
+        wad.write_bytes(b"PWAD-old")
+        nodes = _minimal_wad()
+        with patch("doomgen.doom.wad.shutil.which", return_value="/fake/zdbsp"), \
+             patch("doomgen.doom.wad.subprocess.run", side_effect=self._fake_zdbsp(nodes)):
+            assert run_zdbsp(wad, zdbsp_path="/fake/zdbsp") is True
+        assert wad.read_bytes() == nodes
+        assert [p.name for p in tmp_path.iterdir()] == ["map.wad"]
+
+    @pytest.mark.parametrize("payload", [
+        b"",
+        b"garbage",
+        b"PWAD" + b"\x05\x00\x00\x00\x00\x10\x00\x00",  # directory past EOF
+        b"PWAD" + b"\x01\x00\x00\x00\x0c\x00\x00\x00"
+        + b"\x0f\x27\x00\x00\x04\x00\x00\x00LUMP\x00\x00\x00\x00",  # lump at offset 9999
+    ])
+    def test_run_zdbsp_invalid_output_keeps_original(self, tmp_path, payload):
+        """Empty, non-WAD or truncated output never replaces a good map."""
+        from unittest.mock import patch
+        from doomgen.doom.wad import run_zdbsp
+
+        wad = tmp_path / "map.wad"
+        original = _minimal_wad()
+        wad.write_bytes(original)
+        with patch("doomgen.doom.wad.shutil.which", return_value="/fake/zdbsp"), \
+             patch("doomgen.doom.wad.subprocess.run", side_effect=self._fake_zdbsp(payload)):
+            with pytest.warns(UserWarning, match="no valid WAD"):
+                assert run_zdbsp(wad, zdbsp_path="/fake/zdbsp") is False
+        assert wad.read_bytes() == original
+
+    @pytest.mark.parametrize("payload, accepted", [
+        (_wad_bytes([("LUMP", b"x")]), False),
+        (_wad_bytes([("MAP01", b""), ("THINGS", b""), ("LINEDEFS", b"")]), False),
+        (_wad_bytes([("MAP01", b""), ("THINGS", b""), ("LINEDEFS", b""), ("NODES", b"n")]), True),
+    ], ids=["map_dropped", "no_nodes", "map_with_nodes"])
+    def test_run_zdbsp_output_must_keep_every_map_with_nodes(self, tmp_path, payload, accepted):
+        from unittest.mock import patch
+        from doomgen.doom.wad import run_zdbsp
+
+        wad = tmp_path / "map.wad"
+        original = _wad_bytes([("MAP01", b""), ("THINGS", b""), ("LINEDEFS", b"")])
+        wad.write_bytes(original)
+        with patch("doomgen.doom.wad.shutil.which", return_value="/fake/zdbsp"), \
+             patch("doomgen.doom.wad.subprocess.run", side_effect=self._fake_zdbsp(payload)), \
+             warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            assert run_zdbsp(wad, zdbsp_path="/fake/zdbsp") is accepted
+        assert wad.read_bytes() == (payload if accepted else original)
+        assert accepted or "lacks maps or nodes for MAP01" in str(caught[0].message)
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="needs a shebang executable")
+    def test_run_zdbsp_non_utf8_error_output_is_reported(self, tmp_path):
+        from doomgen.doom.wad import run_zdbsp
+
+        fake = tmp_path / "zdbsp"
+        fake.write_text(f"#!{sys.executable}\nimport sys\nsys.stderr.buffer.write(b'bad \\xff map')\nsys.exit(1)\n")
+        fake.chmod(0o755)
+        wad = tmp_path / "map.wad"
+        wad.write_bytes(b"PWAD-old")
+        with pytest.warns(UserWarning, match="exit code 1 .*bad \ufffd map"):
+            assert run_zdbsp(wad, zdbsp_path=str(fake)) is False
+        assert wad.read_bytes() == b"PWAD-old"
+
+    def test_run_zdbsp_staging_error_returns_false(self, tmp_path):
+        from unittest.mock import patch
+        from doomgen.doom.wad import run_zdbsp
+
+        wad = tmp_path / "map.wad"
+        wad.write_bytes(b"PWAD-old")
+        with patch("doomgen.doom.wad.shutil.which", return_value="/fake/zdbsp"), \
+             patch("doomgen.doom.wad.tempfile.TemporaryDirectory", side_effect=PermissionError("ro")):
+            with pytest.warns(UserWarning, match="staging directory"):
+                assert run_zdbsp(wad, zdbsp_path="/fake/zdbsp") is False
+        assert wad.read_bytes() == b"PWAD-old"
+
+    def test_run_zdbsp_replace_error_returns_false(self, tmp_path):
+        from unittest.mock import patch
+        from doomgen.doom.wad import run_zdbsp
+
+        wad = tmp_path / "map.wad"
+        wad.write_bytes(b"PWAD-old")
+        with patch("doomgen.doom.wad.shutil.which", return_value="/fake/zdbsp"), \
+             patch("doomgen.doom.wad.subprocess.run", side_effect=self._fake_zdbsp(_minimal_wad())), \
+             patch.object(Path, "replace", side_effect=PermissionError("denied")):
+            with pytest.warns(UserWarning, match="Could not replace"):
+                assert run_zdbsp(wad, zdbsp_path="/fake/zdbsp") is False
+        assert wad.read_bytes() == b"PWAD-old"
+
+
+def _minimal_wad() -> bytes:
+    """A valid one-lump PWAD."""
+    return _wad_bytes([("LUMP", b"x" * 4)])
