@@ -590,8 +590,59 @@ def _minimal_wad() -> bytes:
     return _wad_bytes([("LUMP", b"x" * 4)])
 
 
+def _read_map(path):
+    from omg import WAD, MapEditor
+
+    return MapEditor(WAD(str(path)).maps["MAP01"])
+
+
 class TestBuildAndFormat:
     """Rebuilding, Hexen linedef ids and Doom-to-Hexen thing flags."""
+
+    def test_hexen_linedef_tag_becomes_line_id(self, tmp_path):
+        from doomgen.doom.wad import WADWriter
+
+        writer = WADWriter()
+        md = writer.create_map("MAP01")
+        s = md.add_sector()
+        verts = [md.add_vertex(x, y) for x, y in [(0, 0), (0, 64), (64, 64), (64, 0)]]
+        for i in range(4):
+            side = md.add_sidedef(sector=s)
+            md.add_linedef(verts[i], verts[(i + 1) % 4], side, tag=300 if i == 0 else 0)
+        md.behavior = b"ACS\x00" + b"\x00" * 12
+        writer.save(tmp_path / "t.wad")
+        line = _read_map(tmp_path / "t.wad").linedefs[0]
+        assert (line.action, line.arg0, line.arg4) == (121, 300 & 0xFF, 300 >> 8)
+
+    def test_hexen_linedef_tag_with_special_is_rejected(self, tmp_path):
+        from doomgen.doom.wad import WADWriter
+
+        writer = WADWriter()
+        md = writer.create_map("MAP01")
+        s = md.add_sector()
+        a, b = md.add_vertex(0, 0), md.add_vertex(0, 64)
+        md.add_linedef(a, b, md.add_sidedef(sector=s), special=80, tag=5)
+        md.behavior = b"ACS\x00" + b"\x00" * 12
+        with pytest.raises(ValueError, match="no linedef tag field"):
+            writer.save(tmp_path / "t.wad")
+
+    @pytest.mark.parametrize("hexen", [False, True])
+    def test_linedef_tags_must_fit_16_bits(self, tmp_path, hexen):
+        from doomgen.doom.wad import WADWriter
+
+        for tag in (0xFFFF, 0x10000, -1):
+            writer = WADWriter()
+            md = writer.create_map("MAP01")
+            a, b = md.add_vertex(0, 0), md.add_vertex(0, 64)
+            md.add_linedef(a, b, md.add_sidedef(sector=md.add_sector()), tag=tag)
+            md.behavior = b"ACS\x00" + b"\x00" * 12 if hexen else None
+            if tag != 0xFFFF:
+                with pytest.raises(ValueError, match="16-bit range"):
+                    writer.save(tmp_path / "t.wad")
+                continue
+            writer.save(tmp_path / "t.wad")
+            line = _read_map(tmp_path / "t.wad").linedefs[0]
+            assert (line.arg0 | line.arg4 << 8 if hexen else line.tag) == 0xFFFF
 
     @pytest.mark.parametrize("doom, hexen", [
         (7, 7 | 256 | 512 | 1024),            # all skills, every mode
