@@ -9,7 +9,10 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Any
 
-from doomgen.utils.paths import get_bundled_compiler, validate_executable
+from doomgen.utils.paths import (
+    resolve_compiler,
+    validate_executable,
+)
 
 
 class ScriptType(Enum):
@@ -300,7 +303,13 @@ while (true)
     ) -> bytes | None:
         """Compile the scripts with ACC and return the bytecode."""
         if acc_path is None:
-            acc_path = get_bundled_compiler("acc")
+            acc_path = resolve_compiler("acc")
+            if acc_path is None:
+                raise FileNotFoundError(
+                    "No ACC compiler runnable on this platform was found. Bundled binaries cover "
+                    "macOS and Windows only; on Linux build ACC from https://github.com/ZDoom/acc "
+                    "(see PROVENANCE.md), put it on PATH, or pass acc_path/--acc."
+                )
 
         source_code = self.to_code()
 
