@@ -14,9 +14,6 @@ and keep their own licenses (`acc/LICENSE`, `zdbsp/LICENSE`).
 
 `acc/*.acs` are the standard include files from the same ACC tag.
 
-`tests/test_scenario_skill.py::test_vendored_binaries_match_provenance` checks
-these hashes, so replacing a binary without updating this file fails the tests.
-
 ## Building from source
 
 No Linux binaries are bundled. On Linux (or to rebuild any binary yourself),
