@@ -743,3 +743,151 @@ class TestBuildAndFormat:
         from doomgen.doom.wad import _doom_to_hexen_thing_flags
 
         assert _doom_to_hexen_thing_flags(doom) == hexen
+
+
+class TestNavigationWalls:
+    """Navigation over several areas respects the walls the WAD will contain."""
+
+    def _two_rooms(self, connect):
+        from doomgen.builder import ProceduralMapBuilder
+
+        builder = ProceduralMapBuilder(bounds=(-1024, -1024, 1024, 1024), seed=42)
+        a = builder.add_area("A", (0, 0, 256, 256))
+        b = builder.add_area("B", (256, 0, 256, 256))
+        if connect is not None:
+            builder.graph.connect(a, b, connect)
+        return builder
+
+    def test_unconnected_rooms_are_not_navigable_across_the_wall(self):
+        from doomgen.placement.nav_graph import is_navigable
+
+        builder = self._two_rooms(None)
+        assert not is_navigable(builder.nav_graph(["A", "B"]))
+        for start, goal, _ in builder.pick_spawn_pairs(["A", "B"], 4, min_path_distance=1):
+            assert (start[0] < 128) == (goal[0] < 128), (start, goal)
+
+    def test_required_points_do_not_snap_across_a_wall(self):
+        from doomgen.abstraction.layout import ConnectionType
+        from doomgen.placement.nav_graph import is_navigable
+
+        required = [(127, 0), (129, 0)]
+        nav = self._two_rooms(None).nav_graph(["A", "B"], clearance=0)
+        assert nav.nearest_node(*required[0]) != nav.nearest_node(*required[1])
+        assert not is_navigable(nav, required=required)
+        connected = self._two_rooms(ConnectionType.OPEN).nav_graph(["A", "B"], clearance=0)
+        assert is_navigable(connected, required=required)
+
+    @pytest.mark.parametrize("clearance", [0, 16])
+    def test_walls_block_for_iterables_and_any_clearance(self, clearance):
+        builder = self._two_rooms(None)
+        pairs = builder.pick_spawn_pairs(iter(["A", "B"]), 30, min_path_distance=1, clearance=clearance)
+        assert pairs
+        for start, goal, _ in pairs:
+            assert (start[0] < 128) == (goal[0] < 128), (start, goal)
+
+    def test_open_connection_with_blocking_flag_is_not_navigable(self):
+        from doomgen.abstraction.layout import ConnectionType
+        from doomgen.placement.nav_graph import is_navigable
+
+        builder = self._two_rooms(None)
+        builder.graph.connect(builder.name_to_id["A"], builder.name_to_id["B"], ConnectionType.OPEN, flags=1)
+        assert not is_navigable(builder.nav_graph(["A", "B"]))
+
+    @staticmethod
+    def _door_crossings(**door_kwargs) -> int:
+        from doomgen.abstraction.layout import ConnectionType
+        from doomgen.builder import ProceduralMapBuilder
+
+        builder = ProceduralMapBuilder(bounds=(-1024, -1024, 1024, 1024), seed=42)
+        builder.add_area("A", (-256, 0, 512, 512))
+        builder.add_area("B", (256, 0, 512, 512))
+        door = builder.add_boundary("A", "B", connection_type=ConnectionType.DOOR,
+                                    door_width=128, door_depth=16, **door_kwargs)
+        pairs = builder.pick_spawn_pairs(["A", "B", door], 30, min_path_distance=1, clearance=0)
+        return sum((s[0] < 0) != (g[0] < 0) for s, g, _ in pairs)
+
+    def test_door_with_blocking_linedef_flags_blocks_routing(self):
+        assert self._door_crossings() > 0  # control: a plain door is passable
+        assert self._door_crossings(floor_height=0, ceiling_height=0,
+                                    linedef_special=1, linedef_flags=1) == 0
+
+    def test_open_door_sector_flags_are_not_emitted_so_routing_passes(self):
+        """The translator only applies a *closed* door sector's flags; routing must agree."""
+        assert self._door_crossings(floor_height=0, ceiling_height=128,
+                                    linedef_special=1, linedef_flags=1) > 0
+
+    def test_door_between_two_closed_sectors_blocks_when_flagged(self):
+        """The translator emits the BLOCKING flag here, so the boundary is a wall for routing."""
+        from doomgen.abstraction.layout import ConnectionType
+        from doomgen.builder import ProceduralMapBuilder
+
+        def inner_walls(**flags):
+            builder = ProceduralMapBuilder(bounds=(-1024, -1024, 1024, 1024), seed=42)
+            closed = dict(floor_height=0, ceiling_height=0, **flags)
+            a = builder.add_area("D1", (0, 0, 64, 128), **closed)
+            b = builder.add_area("D2", (64, 0, 64, 128), **closed)
+            builder.graph.connect(a, b, ConnectionType.DOOR)
+            return builder._blocking_walls(["D1", "D2"])[0]
+
+        assert inner_walls(linedef_special=1, linedef_flags=1) is not None
+        assert inner_walls(linedef_special=1) is None  # control: no BLOCKING flag
+
+    def test_graph_edges_never_cross_walls_written_to_the_wad(self, tmp_path):
+        """Routing walls use the WAD's rounded vertices, not the unrounded layout geometry."""
+        from shapely.geometry import LineString, Polygon
+        from doomgen.abstraction.layout import ConnectionType
+        from doomgen.builder import ProceduralMapBuilder
+
+        builder = ProceduralMapBuilder(bounds=(-1024, -1024, 1024, 1024), seed=25)
+        a = builder.add_area("A", (-64, 0, 128, 256))
+        b = builder.add_area("B", (64, 0, 128, 256))
+        c = builder.add_area("C", Polygon([(-80, 0), (50, 1), (50, 120), (-80, 120)]), mode="overwrite")
+        builder.graph.connect(c, a, ConnectionType.OPEN)
+        builder.graph.connect(c, b, ConnectionType.OPEN)
+        nav = builder.nav_graph(["A", "B", "C"], clearance=0, spacing=40)
+        builder.build(str(tmp_path / "t.wad"), zdbsp_path="")
+
+        m = _read_map(tmp_path / "t.wad")
+        walls = []
+        for line in m.linedefs:
+            va, vb = m.vertexes[line.vx_a], m.vertexes[line.vx_b]
+            impassable = line.back in (-1, 0xFFFF) or line.flags & 1
+            if impassable and va.x == vb.x == 0:
+                walls.append(LineString([(va.x, va.y), (vb.x, vb.y)]))
+        assert walls
+        for u, v in nav.graph.edges:
+            edge = LineString([nav.points[u], nav.points[v]])
+            assert not any(edge.intersects(w) for w in walls), (nav.points[u], nav.points[v])
+
+    @pytest.mark.parametrize("seed", range(4))
+    def test_graph_edges_never_cross_outer_walls_of_a_concave_room(self, tmp_path, seed):
+        from shapely.geometry import LineString, Polygon
+        from doomgen.builder import ProceduralMapBuilder
+
+        corner = [(-128, -128), (128, -128), (128, 0.49), (0.49, 0.49), (0.49, 128), (-128, 128)]
+        builder = ProceduralMapBuilder(bounds=(-1024, -1024, 1024, 1024), seed=seed)
+        builder.add_area("L", Polygon(corner))
+        nav = builder.nav_graph(["L"], clearance=0, spacing=40)
+        builder.build(str(tmp_path / "t.wad"), zdbsp_path="")
+
+        m = _read_map(tmp_path / "t.wad")
+        walls = [LineString([(m.vertexes[ln.vx_a].x, m.vertexes[ln.vx_a].y),
+                             (m.vertexes[ln.vx_b].x, m.vertexes[ln.vx_b].y)]) for ln in m.linedefs]
+        assert nav.graph.number_of_edges() > 0
+        for u, v in nav.graph.edges:
+            edge = LineString([nav.points[u], nav.points[v]])
+            assert not any(edge.crosses(w) for w in walls), (nav.points[u], nav.points[v])
+
+    def test_open_connection_is_navigable(self):
+        from doomgen.abstraction.layout import ConnectionType
+        from doomgen.placement.nav_graph import is_navigable
+
+        builder = self._two_rooms(ConnectionType.OPEN)
+        assert is_navigable(builder.nav_graph(["A", "B"]))
+
+    def test_blocking_window_is_not_navigable(self):
+        from doomgen.abstraction.layout import ConnectionType
+        from doomgen.placement.nav_graph import is_navigable
+
+        builder = self._two_rooms(ConnectionType.WINDOW)
+        assert not is_navigable(builder.nav_graph(["A", "B"]))
