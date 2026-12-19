@@ -584,6 +584,27 @@ class TestProceduralMapBuilderZDBSP:
                 assert run_zdbsp(wad, zdbsp_path="/fake/zdbsp") is False
         assert wad.read_bytes() == b"PWAD-old"
 
+    def test_wad_writer_rejects_scripts_without_behavior(self, tmp_path):
+        """Setting map_data.scripts without compiled behavior raises ValueError."""
+        from doomgen.builder import ProceduralMapBuilder
+
+        builder = ProceduralMapBuilder(bounds=(-512, -512, 512, 512), seed=42)
+        builder.add_area("room1", (0, 0, 256, 256))
+        builder.map_data.scripts = 'script 1 OPEN { }'
+
+        with pytest.raises(ValueError, match="map_data.behavior"):
+            builder.build(str(tmp_path / "uncompiled.wad"), zdbsp_path="")
+
+    def test_wad_writer_rejects_empty_behavior(self, tmp_path):
+        """Empty bytecode would switch to Hexen records without a BEHAVIOR lump."""
+        from doomgen.builder import ProceduralMapBuilder
+
+        builder = ProceduralMapBuilder(bounds=(-512, -512, 512, 512), seed=42)
+        builder.add_area("room1", (0, 0, 256, 256))
+        builder.map_data.behavior = b""
+        with pytest.raises(ValueError, match="behavior is empty"):
+            builder.build(str(tmp_path / "empty.wad"), zdbsp_path="")
+
 
 def _minimal_wad() -> bytes:
     """A valid one-lump PWAD."""
