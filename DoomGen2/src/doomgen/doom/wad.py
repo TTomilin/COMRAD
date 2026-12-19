@@ -146,10 +146,8 @@ class WADWriter:
                 thing.type = t['type']
                 thing.angle = t.get('angle', 0)
                 f = t.get('flags', HEXEN_DEFAULT_FLAGS)
-                # Doom-format thing flags omit the Hexen game-mode bits, so add
-                # them when callers pass a low-value Doom-style flag mask.
                 if f < 256:
-                    f |= (256 | 512 | 1024)
+                    f = _doom_to_hexen_thing_flags(f)
                 thing.flags = f
 
                 thing.tid = t.get('tid', 0)
@@ -184,6 +182,27 @@ class WADWriter:
             map_lumps['SCRIPTS'] = Lump(scripts_data)
 
         self.wad.maps[name] = map_lumps
+
+
+def _doom_to_hexen_thing_flags(doom_flags: int) -> int:
+    """Translate a Doom-format thing flag mask to the Hexen layout.
+
+    Bits 0-3 (skills, ambush) are shared. Doom 0x10 means multiplayer-only,
+    but in Hexen 0x10 means dormant, so it maps to clearing the single-player
+    bit instead. Boom's 0x20/0x40 (not in DM / not in coop) clear the
+    corresponding Hexen game-mode bits, and MBF's 0x80 (friendly) becomes
+    ZDoom's Hexen-format friendly bit 0x2000.
+    """
+    flags = (doom_flags & 0x0F) | 256 | 512 | 1024
+    if doom_flags & 0x80:
+        flags |= 0x2000
+    if doom_flags & 0x10:
+        flags &= ~256
+    if doom_flags & 0x20:
+        flags &= ~1024
+    if doom_flags & 0x40:
+        flags &= ~512
+    return flags
 
 
 def run_zdbsp(wad_path: str | Path, zdbsp_path: str = "zdbsp", timeout: float = 120) -> bool:
