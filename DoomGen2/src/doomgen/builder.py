@@ -554,11 +554,11 @@ class ProceduralMapBuilder:
             zdbsp_path = resolve_compiler("zdbsp")
 
         if zdbsp_path is not None and validate_executable(zdbsp_path):
-            found = run_zdbsp(output_path, zdbsp_path=zdbsp_path)
-            if found:
+            if run_zdbsp(output_path, zdbsp_path=zdbsp_path):
                 print(f"ZDBSP: nodes built successfully for {output_path}")
             else:
-                print(f"Warning: ZDBSP not found at '{zdbsp_path}'.")
+                print(f"Warning: ZDBSP at '{zdbsp_path}' failed (see warning above). "
+                      "WAD saved with empty node lumps (ZDoom will rebuild at load time).")
         elif zdbsp_path is not None:
             print(f"Warning: ZDBSP not found at '{zdbsp_path}'. "
                   "WAD saved with empty node lumps (ZDoom will rebuild at load time).")
