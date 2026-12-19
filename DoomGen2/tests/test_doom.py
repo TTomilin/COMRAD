@@ -620,6 +620,61 @@ def _read_map(path):
 class TestBuildAndFormat:
     """Rebuilding, Hexen linedef ids and Doom-to-Hexen thing flags."""
 
+    def test_build_twice_does_not_duplicate(self, tmp_path):
+        from doomgen.builder import ProceduralMapBuilder
+
+        builder = ProceduralMapBuilder(bounds=(-512, -512, 512, 512), seed=42)
+        builder.add_area("room1", (0, 0, 256, 256))
+        builder.add_thing("PLAYER1_START", 0, 0)
+        first, second = tmp_path / "a.wad", tmp_path / "b.wad"
+        built_a = builder.build(str(first), zdbsp_path="")
+        built_b = builder.build(str(second), zdbsp_path="")
+        assert (len(built_a.sectors), len(built_a.linedefs), len(built_a.things)) == (1, 4, 1)
+        assert (len(built_b.sectors), len(built_b.linedefs), len(built_b.things)) == (1, 4, 1)
+        assert first.read_bytes() == second.read_bytes()
+        assert not builder.map_data.sectors and not builder.map_data.things
+
+    def test_failed_build_can_be_fixed_and_retried(self, tmp_path):
+        """A rejected build leaves the caller's map_data untouched, so fixing it and retrying works."""
+        from doomgen.builder import ProceduralMapBuilder
+
+        builder = ProceduralMapBuilder(bounds=(-512, -512, 512, 512), seed=42)
+        builder.add_area("room1", (0, 0, 256, 256))
+        builder.map_data.behavior = b"ACS\x00" + b"\x00" * 12
+        a, b = builder.map_data.add_vertex(-400, -400), builder.map_data.add_vertex(-400, -300)
+        line = builder.map_data.add_linedef(a, b, -1, special=80, tag=5)
+        with pytest.raises(ValueError, match="no linedef tag field"):
+            builder.build(str(tmp_path / "bad.wad"), zdbsp_path="")
+        builder.map_data.linedefs[line]["tag"] = 0
+        builder.build(str(tmp_path / "good.wad"), zdbsp_path="")
+        assert (tmp_path / "good.wad").is_file()
+
+    def test_build_twice_keeps_prebuild_map_data(self, tmp_path):
+        from doomgen.builder import ProceduralMapBuilder
+
+        builder = ProceduralMapBuilder(bounds=(-512, -512, 512, 512), seed=42)
+        builder.add_area("room1", (0, 0, 256, 256))
+        builder.map_data.add_thing(x=10, y=10, thing_type=1)
+        builder.build(str(tmp_path / "a.wad"), zdbsp_path="")
+        builder.build(str(tmp_path / "b.wad"), zdbsp_path="")
+        assert len(_read_map(tmp_path / "b.wad").things) == 1
+
+    def test_save_writes_exactly_the_given_maps(self, tmp_path):
+        from omg import WAD
+        from doomgen.doom.wad import WADWriter
+
+        writer = WADWriter()
+        for name in ("MAP01", "MAP02"):
+            md = writer.create_map(name)
+            md.add_thing(x=0, y=0, thing_type=1)
+        writer.add_lump("DECORATE", b"actor Foo {}")
+        writer.save(tmp_path / "both.wad")
+        writer.save(tmp_path / "one.wad", maps={"MAP02": writer.get_map("MAP02")})
+        assert sorted(WAD(str(tmp_path / "both.wad")).maps.keys()) == ["MAP01", "MAP02"]
+        one = WAD(str(tmp_path / "one.wad"))
+        assert list(one.maps.keys()) == ["MAP02"]
+        assert "DECORATE" in one.data
+
     def test_hexen_linedef_tag_becomes_line_id(self, tmp_path):
         from doomgen.doom.wad import WADWriter
 
