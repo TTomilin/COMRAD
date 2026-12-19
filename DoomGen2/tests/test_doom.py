@@ -233,6 +233,17 @@ class TestACSCompilation:
             call_args = mock_run.call_args[0][0]
             assert call_args[0] == custom_path
 
+    def test_acs_compile_without_runnable_acc_raises(self):
+        """No silent fallback to a bundled binary that cannot run on this host."""
+        from doomgen.logic.acs_builder import ACSBuilder, ScriptType
+        from unittest.mock import patch
+
+        builder = ACSBuilder()
+        builder.add_script(ScriptType.OPEN, "Delay(1);")
+        with patch('doomgen.logic.acs_builder.resolve_compiler', return_value=None):
+            with pytest.raises(FileNotFoundError, match="No ACC compiler"):
+                builder.compile()
+
 
 class TestProceduralMapBuilderZDBSP:
     """Tests for ZDBSP integration in ProceduralMapBuilder.build()."""
@@ -251,8 +262,9 @@ class TestProceduralMapBuilderZDBSP:
 
         output_wad = tmp_path / "test.wad"
 
-        # Mock run_zdbsp to verify the correct path is used
-        with patch('doomgen.builder.run_zdbsp') as mock_zdbsp:
+        with patch('doomgen.builder.run_zdbsp') as mock_zdbsp, \
+             patch('doomgen.builder.resolve_compiler', return_value="/bundled/zdbsp"), \
+             patch('doomgen.builder.validate_executable', return_value=True):
             mock_zdbsp.return_value = True
 
             builder.build(str(output_wad))
@@ -277,7 +289,8 @@ class TestProceduralMapBuilderZDBSP:
         output_wad = tmp_path / "test.wad"
 
         # Mock validate_executable to return False (tool not found)
-        with patch('doomgen.builder.validate_executable') as mock_validate:
+        with patch('doomgen.builder.resolve_compiler', return_value="/missing/zdbsp"), \
+             patch('doomgen.builder.validate_executable') as mock_validate:
             mock_validate.return_value = False
 
             # Build should not raise an error
