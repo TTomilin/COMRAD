@@ -588,3 +588,20 @@ class TestProceduralMapBuilderZDBSP:
 def _minimal_wad() -> bytes:
     """A valid one-lump PWAD."""
     return _wad_bytes([("LUMP", b"x" * 4)])
+
+
+class TestBuildAndFormat:
+    """Rebuilding, Hexen linedef ids and Doom-to-Hexen thing flags."""
+
+    @pytest.mark.parametrize("doom, hexen", [
+        (7, 7 | 256 | 512 | 1024),            # all skills, every mode
+        (7 | 8, 7 | 8 | 256 | 512 | 1024),    # ambush is shared
+        (7 | 16, 7 | 512 | 1024),             # multiplayer-only -> not single player, NOT dormant
+        (7 | 32, 7 | 256 | 512),              # Boom: not in deathmatch
+        (7 | 64, 7 | 256 | 1024),             # Boom: not in coop
+        (7 | 128, 7 | 256 | 512 | 1024 | 0x2000),  # MBF friendly
+    ])
+    def test_doom_thing_flags_translate_to_hexen(self, doom, hexen):
+        from doomgen.doom.wad import _doom_to_hexen_thing_flags
+
+        assert _doom_to_hexen_thing_flags(doom) == hexen
