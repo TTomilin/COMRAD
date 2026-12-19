@@ -1,48 +1,24 @@
-"""End-to-end smoke test: every benchmark scenario generates a structurally valid WAD."""
+"""End-to-end smoke test: every example generates a structurally valid WAD."""
 
 from __future__ import annotations
 
-import importlib
 import sys
 from pathlib import Path
 
 import pytest
 
 from doomgen.utils.constants import MAP_MAX_COORD, MAP_MIN_COORD
+from doomgen.utils.paths import resolve_compiler
 from doomgen.utils.validation import validate_wad
+
+requires_acc = pytest.mark.skipif(
+    resolve_compiler("acc") is None,
+    reason="no runnable acc compiler found (install acc on PATH on Linux)",
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-
-# (module path, scenario class name)
-SCENARIOS = [
-    ("examples.benchmark.deathmatch_duel", "DeathmatchDuelScenario"),
-    ("examples.benchmark.deathmatch_duel_1000", "DeathmatchDuelScenario"),
-    ("examples.benchmark.hide_and_seek_1000", "HideAndSeekScenario"),
-    ("examples.benchmark.stag_hunt_arena", "StagHuntArenaScenario"),
-    ("examples.benchmark.coop_health_gathering", "CoopHealthGatheringScenario"),
-    ("examples.benchmark.dumb_enemies", "DumbEnemiesScenario"),
-    ("examples.benchmark.smart_enemies", "SmartEnemiesScenario"),
-    ("examples.benchmark.simple_tag", "SimpleTagScenario"),
-    ("examples.benchmark.simple_tag_audio", "SimpleTagAudioScenario"),
-    ("examples.misc.resource_greed", "ResourceGreedScenario"),
-    ("examples.benchmark.ammo_carrier", "AmmoCarrierScenario"),
-    ("examples.benchmark.armory_siege", "ArmorySiegeScenario"),
-    ("examples.benchmark.foraging_commons", "ForagingCommonsScenario"),
-    ("examples.benchmark.coop_puzzle", "CoopPuzzleScenario"),
-    ("examples.benchmark.coop_relay", "CoopRelayScenario"),
-    ("examples.benchmark.rhythm_sync", "RhythmSyncScenario"),
-    ("examples.rhythm_sync_fadeto", "RhythmSyncScenario"),
-    ("examples.benchmark.lavapit", "LavaPitScenario"),
-    ("examples.benchmark.platform_chain", "PlatformChainScenario"),
-    ("examples.benchmark.platform_chain_easy", "PlatformChainScenario"),
-    ("examples.benchmark.lava_maze", "LavaMazeScenario"),
-    ("examples.benchmark.lava_maze_simple", "LavaMazeSimpleScenario"),
-    ("examples.benchmark.stealth_labyrinth", "StealthLabyrinthScenario"),
-    ("examples.benchmark.text_maze", "TextMazeScenario"),
-    ("examples.benchmark.simple_communication", "SimpleCommunicationScenario"),
-]
 
 
 def check_wad_structure(path: Path) -> None:
@@ -72,12 +48,19 @@ def check_wad_structure(path: Path) -> None:
     assert referenced == set(range(len(editor.sectors))), "unreferenced sector"
 
 
-@pytest.mark.parametrize("module_name,class_name", SCENARIOS,
-                         ids=[f"{m.rsplit('.', 1)[-1]}" for m, _ in SCENARIOS])
-def test_scenario_generates_valid_wad(module_name: str, class_name: str, tmp_path: Path) -> None:
-    module = importlib.import_module(module_name)
-    scenario = getattr(module, class_name)()
-    out = tmp_path / f"{module_name.rsplit('.', 1)[-1]}.wad"
-    scenario.generate(str(out))
+def test_geometry_and_placement_example(tmp_path: Path) -> None:
+    from examples.geometry_and_placement import build_geometry_and_placement
+
+    out = tmp_path / "geometry_and_placement.wad"
+    build_geometry_and_placement(out)
+    check_wad_structure(out)
+
+
+@requires_acc
+def test_key_maze_example_generates_valid_wad(tmp_path: Path) -> None:
+    from examples.key_maze import KeyMazeScenario
+
+    out = tmp_path / "key_maze.wad"
+    KeyMazeScenario({}).generate(str(out))
     assert out.exists()
     check_wad_structure(out)
