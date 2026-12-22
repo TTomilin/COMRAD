@@ -36,7 +36,7 @@ from sample_factory.algo.learning.learner import Learner
 from sample_factory.algo.utils.env_info import extract_env_info
 from sample_factory.enjoy import make_env as make_eval_env
 from sample_factory.model.actor_critic import create_actor_critic
-from scripts.heldout_wad_evaluation import (
+from scripts.evaluation.heldout_wad_evaluation import (
     HELDOUT_SEEDS,
     PolicySpec,
     WadManifestEntry,

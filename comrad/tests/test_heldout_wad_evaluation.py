@@ -9,7 +9,7 @@ import pytest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MODULE_PATH = REPO_ROOT / "scripts" / "heldout_wad_evaluation.py"
+MODULE_PATH = REPO_ROOT / "scripts" / "evaluation" / "heldout_wad_evaluation.py"
 SPEC = importlib.util.spec_from_file_location("heldout_wad_evaluation", MODULE_PATH)
 assert SPEC is not None and SPEC.loader is not None
 heldout = importlib.util.module_from_spec(SPEC)

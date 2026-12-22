@@ -7,7 +7,7 @@ import pytest
 from comrad.envs.wad_catalog import WadBatch
 from experiments.iclr2027_rebuttal import generate_layout_training_batch as layout_batch
 from experiments.iclr2027_rebuttal.profiles import layout_batch_dir
-from scripts import heldout_wad_evaluation as heldout
+from scripts.evaluation import heldout_wad_evaluation as heldout
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

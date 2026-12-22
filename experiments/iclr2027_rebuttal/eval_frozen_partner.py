@@ -31,7 +31,7 @@ from sample_factory.algo.utils.action_distributions import argmax_actions
 from sample_factory.algo.utils.rl_utils import make_dones, prepare_and_normalize_obs
 from sample_factory.algo.utils.tensor_utils import unsqueeze_tensor
 from sample_factory.model.model_utils import get_rnn_size
-from scripts.heldout_wad_evaluation import (
+from scripts.evaluation.heldout_wad_evaluation import (
     GOAL_TRACKED_SCENARIOS,
     HELDOUT_SEEDS,
     VALUE_BASED_ALGOS,
@@ -281,7 +281,7 @@ def main() -> None:
     from sample_factory.algo.utils.env_info import extract_env_info
     from sample_factory.enjoy import make_env as make_eval_env
     from sample_factory.model.actor_critic import create_actor_critic
-    from scripts.heldout_wad_evaluation import build_eval_cfg, select_checkpoint, singleton_batch_dir
+    from scripts.evaluation.heldout_wad_evaluation import build_eval_cfg, select_checkpoint, singleton_batch_dir
 
     args = parse_args()
     # Several evals share one MIG slice (9 CPUs); keep each to one intra-op thread.

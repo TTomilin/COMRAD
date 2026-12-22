@@ -1,5 +1,5 @@
 """
-Diagnostic batches that replay each very-difficult variant's *training* WAD through scripts/heldout_wad_evaluation.py
+Diagnostic batches that replay each very-difficult variant's *training* WAD through scripts/evaluation/heldout_wad_evaluation.py
 (train-vs-held-out generalisation gap). Five manifest entries point at the same training WAD so the evaluator's
 five-seed protocol check passes; the maze / room order still varies per episode through ACS runtime randomness.
 

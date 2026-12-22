@@ -3,7 +3,7 @@
 #   Stealth Labyrinth: scripted scout -> learned IDQN gunner (seed 154, best held-out seed)
 #   Lava Maze:         scripted observer -> learned IPPO navigator (seed 154, best held-out seed)
 # Uses the 50M-step checkpoints evaluated in tab:very_difficult_reference. The policy plays at its training resolution
-# (greedy Q-actions for IDQN, as in scripts/heldout_wad_evaluation.py) while the host records a .lmp demo, which is then
+# (greedy Q-actions for IDQN, as in scripts/evaluation/heldout_wad_evaluation.py) while the host records a .lmp demo, which is then
 # replayed at RESOLUTION from both players' views (comrad/utils/record_demo_video.py). Fetch the checkpoints first (repo root):
 #   rsync -a --include='*/' --include='config.json' --include='checkpoint_p0/***' --exclude='*' \
 #     <hpc_host>:<hpc_repo>/train_dir/mode3_comrad_very_difficult_scripted_20260926_005603/very_difficult_scripted/<EXP> \

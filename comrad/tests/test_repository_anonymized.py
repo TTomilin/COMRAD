@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MODULE_PATH = REPO_ROOT / "scripts" / "anonymize_results.py"
+MODULE_PATH = REPO_ROOT / "scripts" / "maintenance" / "anonymize_results.py"
 SPEC = importlib.util.spec_from_file_location("anonymize_results", MODULE_PATH)
 anonymize_results = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(anonymize_results)
@@ -70,6 +70,6 @@ def test_tracked_files_are_anonymized():
         if anonymize_results.find_personal(text) or (is_result and anonymize_results.anonymize(text) != text):
             dirty.append(name)
     assert not dirty, (
-        "personal paths, logins or node names in tracked files; run `python scripts/anonymize_results.py results` "
+        "personal paths, logins or node names in tracked files; run `python scripts/maintenance/anonymize_results.py results` "
         f"for results and use repo-relative paths or $USER/%u/<user> placeholders elsewhere: {dirty[:5]}"
     )

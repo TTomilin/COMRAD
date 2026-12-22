@@ -41,7 +41,7 @@ from experiments.iclr2027_rebuttal.profiles import (
     REBUTTAL_KD6J_ALGORITHMS,
     VISIBILITY_TELEMETRY_SEEDS,
 )
-from scripts.heldout_wad_evaluation import sha256_file
+from scripts.evaluation.heldout_wad_evaluation import sha256_file
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BATCH_ROOT = REPO_ROOT / "results" / "heldout_wad_batches"

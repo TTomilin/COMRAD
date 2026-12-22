@@ -1,6 +1,6 @@
 """
 Fully scripted upper references for the Very Difficult tier (App. very_difficult), on the same five held-out layouts
-and episode count as the learned-role evaluation (scripts/heldout_wad_evaluation.py):
+and episode count as the learned-role evaluation (scripts/evaluation/heldout_wad_evaluation.py):
 
 * stealth_labyrinth: ACS scout (player 0) + ACS gunner (player 1). Held-out WADs are generated with
   {"scripted_scout": True, "scripted_gunner": True} (same seeds/layouts as the scripted-gunner batch; only scripts differ)
@@ -29,7 +29,7 @@ from comrad.train import configure_batch_env_and_agents
 from comrad.utils.confidence import ci95_half_width
 from sample_factory.envs.create_env import create_env
 from sample_factory.utils.attr_dict import AttrDict
-from scripts.heldout_wad_evaluation import (
+from scripts.evaluation.heldout_wad_evaluation import (
     HELDOUT_SEEDS,
     GoalRelocationCounter,
     generate_heldout_batch,

@@ -21,7 +21,7 @@ import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-import scripts.heldout_wad_evaluation as hw
+import scripts.evaluation.heldout_wad_evaluation as hw
 from comrad.utils.confidence import ci95_half_width
 
 LEVELS = ("easy", "medium", "hard")

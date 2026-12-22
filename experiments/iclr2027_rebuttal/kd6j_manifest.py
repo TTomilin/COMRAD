@@ -36,7 +36,7 @@ from experiments.iclr2027_rebuttal.aggregate_kd6j_results import (
     parse_seeds,
 )
 from experiments.iclr2027_rebuttal.kd6j_protocol import is_current_result_file
-from scripts.heldout_wad_evaluation import select_checkpoint
+from scripts.evaluation.heldout_wad_evaluation import select_checkpoint
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESULTS_ROOT = REPO_ROOT / "results" / "rebuttal_kd6j"

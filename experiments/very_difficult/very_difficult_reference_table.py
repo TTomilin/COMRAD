@@ -2,7 +2,7 @@
 Aggregate multi-seed held-out evaluations of the very-difficult learning references (scripted-partner and oracle
 variants) into results/very_difficult_reference_summary.json and LaTeX rows for tab:very_difficult_reference.
 
-Each input is a summary.json written by scripts/heldout_wad_evaluation.py --train-seeds=42,68,81,97,154. The per-seed
+Each input is a summary.json written by scripts/evaluation/heldout_wad_evaluation.py --train-seeds=42,68,81,97,154. The per-seed
 score is the mean held-out true objective of that seed's frozen checkpoint (5 layouts x episodes); rows report
 mean +- 95% CI half-width over training seeds with Student-t t_{0.975, n-1} (n=5 -> 2.776), matching Table 2.
 

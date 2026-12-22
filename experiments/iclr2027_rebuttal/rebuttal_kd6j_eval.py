@@ -47,7 +47,7 @@ from sample_factory.envs.create_env import create_env
 from sample_factory.model.actor_critic import create_actor_critic
 from sample_factory.model.model_utils import get_rnn_size
 from sample_factory.utils.attr_dict import AttrDict
-from scripts.heldout_wad_evaluation import (
+from scripts.evaluation.heldout_wad_evaluation import (
     DEFAULT_ARCHIVE_ROOT,
     DEFAULT_TARGET_STEPS,
     GOAL_TRACKED_SCENARIOS,

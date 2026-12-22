@@ -15,7 +15,7 @@ import experiments.iclr2027_rebuttal.generate_c2k6_frozen_partner_table as gen
 from comrad.utils.doom_utils import doom_env_by_name
 from experiments.common import CANONICAL_STEALTH_QMIX_REPLAY_BUFFER
 from experiments.iclr2027_rebuttal.generate_kd6j_tables import SCENARIOS
-from scripts.heldout_wad_evaluation import PolicySpec, WadManifestEntry
+from scripts.evaluation.heldout_wad_evaluation import PolicySpec, WadManifestEntry
 
 SCENARIO_NAMES = [scen for scen, _ in SCENARIOS]
 

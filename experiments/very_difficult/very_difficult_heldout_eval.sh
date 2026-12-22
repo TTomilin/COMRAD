@@ -81,7 +81,7 @@ for spec in "$@"; do
         done
         PORT=$((JOB_BASE + SLOT * 1000))
         echo "launch $ENV_NAME $ALGO seed=$SEED target=$TARGET port=$PORT out=$OUT"
-        DOOM_DEFAULT_UDP_PORT=$PORT python scripts/heldout_wad_evaluation.py \
+        DOOM_DEFAULT_UDP_PORT=$PORT python scripts/evaluation/heldout_wad_evaluation.py \
             --archive-root "$ARCHIVE" --batch-root "$BATCH_ROOT" --output-dir "$OUT" \
             --scenarios "$ENV_NAME" --algorithms "$ALGO" --train-seeds "$SEED" \
             --target-steps "$TARGET" --episodes-per-wad "$EPISODES_PER_WAD" --device gpu \

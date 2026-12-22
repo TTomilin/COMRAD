@@ -36,7 +36,7 @@ def comrad_components():
 
 
 def _heldout_module():
-    spec = importlib.util.spec_from_file_location("heldout_wad_evaluation", REPO_ROOT / "scripts" / "heldout_wad_evaluation.py")
+    spec = importlib.util.spec_from_file_location("heldout_wad_evaluation", REPO_ROOT / "scripts" / "evaluation" / "heldout_wad_evaluation.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)

@@ -5,7 +5,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 import experiments.iclr2027_rebuttal.rebuttal_kd6j_eval as kd6j
-import scripts.heldout_wad_evaluation as heldout
+import scripts.evaluation.heldout_wad_evaluation as heldout
 
 
 def test_all_13_benchmark_scenarios_registered_and_random_evaluator_aggregates() -> None:

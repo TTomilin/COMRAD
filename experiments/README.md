@@ -25,7 +25,7 @@ variable of the local shell (seed or env filters used by some profiles) is forwa
 
 ## Evaluation
 
-All held-out evaluations reuse `scripts/heldout_wad_evaluation.py` (5 held-out layouts, seeds
+All held-out evaluations reuse `scripts/evaluation/heldout_wad_evaluation.py` (5 held-out layouts, seeds
 1009, 2027, 3037, 4051, 5099). Run every script from the repository root.
 
 ## Tests

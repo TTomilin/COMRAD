@@ -32,7 +32,7 @@ uv run pytest comrad/tests sample_factory/tests
 ```bash
 uv run --group docs mkdocs serve          # live preview
 uv run --group docs mkdocs build --strict # what CI runs
-./scripts/build_docs_assets.sh            # regenerate thumbnails, figures and the GIF
+./scripts/maintenance/build_docs_assets.sh            # regenerate thumbnails, figures and the GIF
 ```
 
 Pushing changes under `docs/`, `mkdocs.yml` or `README.md` to `main` redeploys the site.

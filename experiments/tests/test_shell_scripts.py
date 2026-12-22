@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-EXCLUDED_DIRS = (REPO_ROOT / "scripts" / "wad2image",)
+EXCLUDED_DIRS = (REPO_ROOT / "scripts" / "wad_variants" / "wad2image",)
 SHELL_SCRIPTS = sorted(
     path
     for folder in ("experiments", "scripts")
@@ -38,9 +38,9 @@ def test_scripts_are_collected():
     assert {
         "experiments/iclr2027_rebuttal/kd6j_heldout_eval_array.sh",
         "experiments/very_difficult/very_difficult_heldout_eval.sh",
-        "scripts/record_demo_all_checkpoints.sbatch",
+        "scripts/recording/record_demo_all_checkpoints.sbatch",
     } <= collected
-    assert not any(name.startswith("scripts/wad2image/") for name in collected)
+    assert not any(name.startswith("scripts/wad_variants/wad2image/") for name in collected)
     assert ROOT_INDEPENDENT <= set(SHELL_SCRIPTS)
 
 

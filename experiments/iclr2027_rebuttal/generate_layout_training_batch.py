@@ -12,7 +12,7 @@ import argparse
 from pathlib import Path
 
 from experiments.iclr2027_rebuttal.profiles import layout_batch_dir
-from scripts.heldout_wad_evaluation import HELDOUT_SEEDS, REPO_ROOT, WadManifestEntry, generate_layout_batch
+from scripts.evaluation.heldout_wad_evaluation import HELDOUT_SEEDS, REPO_ROOT, WadManifestEntry, generate_layout_batch
 
 TRAIN_SEED_START = 100_000
 

@@ -1,16 +1,11 @@
-import importlib
 import json
-from pathlib import Path
 
-import numpy as np
 import pytest
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 import experiments.iclr2027_rebuttal.aggregate_kd6j_results as agg
 import experiments.iclr2027_rebuttal.rebuttal_kd6j_eval as kd6j
 import experiments.very_difficult.very_difficult_reference_table as vd
-from scripts.heldout_wad_evaluation import WadManifestEntry, joint_true_objective
+from scripts.evaluation.heldout_wad_evaluation import WadManifestEntry, joint_true_objective
 
 
 def _run(scenario, algo, cell, seed, value=1.0):
@@ -126,24 +121,6 @@ def test_random_cache_must_match_the_requested_protocol():
     assert "covers" in kd6j.random_cache_mismatch(records[1:], entries, (42, 68), 1)
 
 
-def test_learning_curves_drop_or_reject_early_stopped_seeds(monkeypatch):
-    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts"))
-    curves_ci = importlib.import_module("baseline_learning_curves_ci")
-    grid = np.linspace(0.0, curves_ci.BUDGET_STEPS, curves_ci.GRID_POINTS)
-    full = np.ones_like(grid)
-    stopped = np.where(grid <= 0.25 * curves_ci.BUDGET_STEPS, 5.0, np.nan)
-    curves = {"coop_puzzle": {"MAPPO": {"42": full, "68": stopped}}}
-    complete, incomplete = curves_ci.split_incomplete(curves, grid)
-    assert list(complete["coop_puzzle"]["MAPPO"]) == ["42"]
-    assert incomplete["coop_puzzle"]["MAPPO"] == {"68": pytest.approx(0.25 * curves_ci.BUDGET_STEPS)}
-
-    heldout = {s: {a: (0.0, 0.0) for a in curves_ci.ALGORITHM_ORDER} for s in curves_ci.SCENARIO_ORDER}
-    entry = curves_ci.summarize(complete, heldout, 2, incomplete)["coop_puzzle"]["MAPPO"]
-    assert entry["seeds"] == ["42"] and entry["train_final_mean"] == 1.0
-    assert entry["dropped_incomplete_seeds"] == {"68": pytest.approx(0.25 * curves_ci.BUDGET_STEPS)}
-    json.dumps(entry)
-
-
 def test_kd6j_metric_measured_on_fewer_seeds_than_its_cell_is_reported():
     runs = [_run("armory_siege", "MAPPO", "pixel_partial", seed) for seed in (42, 68)]
     runs[0]["normal_records"][0]["teammate_visible_rate"] = 0.5
@@ -157,7 +134,7 @@ def test_kd6j_metric_measured_on_fewer_seeds_than_its_cell_is_reported():
 
 def _current_run(batch_root, seed=42, episodes=agg.EPISODES_PER_WAD, keys=("normal_records",)):
     from experiments.iclr2027_rebuttal.kd6j_protocol import KD6J_PACK_PROTOCOL_VERSION
-    from scripts.heldout_wad_evaluation import sha256_file
+    from scripts.evaluation.heldout_wad_evaluation import sha256_file
 
     registry = batch_root / "coop_puzzle" / "batch_registry.json"
     if not registry.is_file():

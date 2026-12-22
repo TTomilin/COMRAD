@@ -55,7 +55,7 @@ def _wad_lump(path: Path, lump: str) -> bytes:
 
 @pytest.fixture(scope="module")
 def heldout_components():
-    # same code path as scripts/heldout_wad_evaluation.py::generate_heldout_batch (scenario cls with {"seed": s})
+    # same code path as scripts/evaluation/heldout_wad_evaluation.py::generate_heldout_batch (scenario cls with {"seed": s})
     scenario = CoopPuzzleScenario({"seed": HELDOUT_SEED}, name=f"coop_puzzle_heldout_seed_{HELDOUT_SEED}")
     random.seed(HELDOUT_SEED)
     _, acs, metadata = scenario._build_components(HELDOUT_SEED)

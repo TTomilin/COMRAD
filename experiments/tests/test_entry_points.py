@@ -11,7 +11,10 @@ EXPERIMENT_MODULES = sorted(
     for path in (REPO_ROOT / "experiments").rglob("*.py")
     if "tests" not in path.parts and path.name != "__init__.py"
 )
-SCRIPT_MODULES = sorted(path.stem for path in (REPO_ROOT / "scripts").glob("*.py") if path.name != "__init__.py")
+SCRIPT_MODULES = {
+    folder: sorted(path.stem for path in folder.glob("*.py") if path.name != "__init__.py")
+    for folder in sorted({path.parent for path in (REPO_ROOT / "scripts").glob("*/*.py")})
+}
 FILE_INVOCATION = re.compile(r"python3?\s+experiments/\S+\.py")
 SYS_PATH_EDIT = re.compile(r"sys\.path\.(insert|append|extend)\(")
 LAUNCH_FILES = [
@@ -56,7 +59,8 @@ def test_experiment_modules_import_as_launched_with_python_dash_m(tmp_path: Path
 
 def test_scripts_import_as_launched_from_their_file(tmp_path: Path) -> None:
     assert SCRIPT_MODULES
-    assert _import_failures(SCRIPT_MODULES, REPO_ROOT / "scripts", tmp_path) == {}
+    for folder, modules in SCRIPT_MODULES.items():
+        assert _import_failures(modules, folder, tmp_path) == {}
 
 
 def test_experiments_do_not_edit_sys_path() -> None:
